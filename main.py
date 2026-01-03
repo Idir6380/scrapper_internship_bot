@@ -4,11 +4,14 @@ Bot de recherche de stages IA - Master IAAA Aix-Marseille
 
 Ce script scrape les offres de stage sur:
 - Welcome to the Jungle
-- Indeed
 - HelloWork
 - Apec
 - France Travail
 - Talent.com
+- Jobteaser
+- Monster
+- RegionsJob
+- Indeed (désactivé par défaut)
 
 Et les enregistre dans Google Sheets.
 """
@@ -28,6 +31,9 @@ from scrapers import (
     ApecScraper,
     FranceTravailScraper,
     TalentScraper,
+    JobteaserScraper,
+    MonsterScraper,
+    RegionsJobScraper,
 )
 from sheets import GoogleSheetsManager
 
@@ -35,13 +41,14 @@ from sheets import GoogleSheetsManager
 console = Console()
 
 
-def run_scrapers(keywords: list[str], location: str) -> list[dict]:
+def run_scrapers(keywords: list[str], location: str, enable_indeed: bool = False) -> list[dict]:
     """
     Lance tous les scrapers et collecte les offres
 
     Args:
         keywords: Mots-clés de recherche
         location: Localisation
+        enable_indeed: Activer le scraper Indeed (désactivé par défaut)
 
     Returns:
         Liste de toutes les offres trouvées
@@ -54,7 +61,10 @@ def run_scrapers(keywords: list[str], location: str) -> list[dict]:
         ("Apec", ApecScraper()),
         ("France Travail", FranceTravailScraper()),
         ("Talent.com", TalentScraper()),
-        ("Indeed", IndeedScraper()),  # En dernier car souvent bloqué
+        ("Jobteaser", JobteaserScraper()),
+        ("Monster", MonsterScraper()),
+        ("RegionsJob", RegionsJobScraper()),
+        ("Indeed", IndeedScraper(enabled=enable_indeed)),  # Désactivé par défaut
     ]
 
     with Progress(
@@ -91,7 +101,7 @@ def display_summary(offers: list[dict]):
     table.add_column("Source", style="cyan")
     table.add_column("Nombre d'offres", style="green")
 
-    for source, count in sources.items():
+    for source, count in sorted(sources.items(), key=lambda x: -x[1]):
         table.add_row(source, str(count))
 
     table.add_row("TOTAL", str(len(offers)), style="bold")
@@ -130,11 +140,17 @@ def main():
         action="store_true",
         help="Éteindre le PC à la fin de l'exécution"
     )
+    parser.add_argument(
+        "--indeed",
+        action="store_true",
+        help="Activer le scraper Indeed (désactivé par défaut car souvent bloqué)"
+    )
     args = parser.parse_args()
 
     console.print("\n[bold blue]🔍 Bot de Recherche de Stages IA[/bold blue]")
     console.print(f"   Mots-clés: {len(args.keywords)} configurés")
     console.print(f"   Localisation: {args.location}")
+    console.print(f"   Plateformes: 9 configurées (Indeed {'activé' if args.indeed else 'désactivé'})")
     if args.duration > 0:
         console.print(f"   Durée: {args.duration} minutes")
     if args.shutdown:
@@ -157,7 +173,7 @@ def main():
 
             # Lancer les scrapers
             console.print("[bold]Collecte des offres...[/bold]")
-            offers = run_scrapers(args.keywords, args.location)
+            offers = run_scrapers(args.keywords, args.location, enable_indeed=args.indeed)
 
             # Afficher le résumé
             console.print()

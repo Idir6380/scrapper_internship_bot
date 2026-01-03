@@ -2,6 +2,8 @@
 Scraper pour Apec (Association Pour l'Emploi des Cadres)
 """
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import time
 from datetime import datetime
 from config import USER_AGENT, REQUEST_DELAY
@@ -15,10 +17,24 @@ class ApecScraper:
 
     def __init__(self):
         self.session = requests.Session()
+
+        # Configuration des retries avec backoff exponentiel
+        retry_strategy = Retry(
+            total=3,
+            backoff_factor=1,
+            status_forcelist=[429, 500, 502, 503, 504],
+            allowed_methods=["POST", "GET"]
+        )
+        adapter = HTTPAdapter(max_retries=retry_strategy)
+        self.session.mount("https://", adapter)
+        self.session.mount("http://", adapter)
+
         self.session.headers.update({
             "User-Agent": USER_AGENT,
             "Accept": "application/json",
             "Content-Type": "application/json",
+            "Origin": "https://www.apec.fr",
+            "Referer": "https://www.apec.fr/",
         })
 
     def search(self, keywords: list[str], location: str = "France") -> list[dict]:
@@ -27,6 +43,11 @@ class ApecScraper:
         """
         all_offers = []
         seen_ids = set()
+
+        # Tester d'abord la connectivité
+        if not self._test_connectivity():
+            print("[Apec] Service inaccessible (DNS ou réseau)")
+            return []
 
         for keyword in keywords:
             try:
@@ -41,6 +62,15 @@ class ApecScraper:
                 continue
 
         return all_offers
+
+    def _test_connectivity(self) -> bool:
+        """Teste la connectivité avec l'API Apec"""
+        try:
+            # Test simple avec timeout court
+            response = self.session.head("https://www.apec.fr", timeout=5)
+            return True
+        except requests.exceptions.RequestException:
+            return False
 
     def _search_keyword(self, keyword: str) -> list[dict]:
         """Recherche pour un mot-clé spécifique"""
@@ -58,11 +88,17 @@ class ApecScraper:
         }
 
         try:
-            response = self.session.post(self.BASE_URL, json=payload, timeout=15)
+            response = self.session.post(self.BASE_URL, json=payload, timeout=20)
             response.raise_for_status()
             data = response.json()
             results = data.get("resultats", [])
             return [self._format_offer(r) for r in results]
+        except requests.exceptions.ConnectionError as e:
+            # Erreur réseau/DNS - ne pas spammer les logs
+            return []
+        except requests.exceptions.Timeout:
+            print(f"[Apec] Timeout pour '{keyword}'")
+            return []
         except requests.exceptions.RequestException as e:
             print(f"[Apec] Requête échouée: {e}")
             return []

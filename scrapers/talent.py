@@ -46,8 +46,10 @@ class TalentScraper:
 
     def _search_keyword(self, keyword: str, location: str) -> list[dict]:
         """Recherche pour un mot-clé spécifique"""
+        # Ne pas ajouter "stage" si le mot-clé le contient déjà
+        search_term = keyword if "stage" in keyword.lower() else f"stage {keyword}"
         params = {
-            "k": f"stage {keyword}",
+            "k": search_term,
             "l": location,
         }
 

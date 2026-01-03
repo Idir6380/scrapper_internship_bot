@@ -1,5 +1,8 @@
 """
 Scraper pour Indeed France (avec cloudscraper pour bypass anti-bot)
+
+NOTE: Indeed bloque agressivement les scrapers. Ce module est désactivé par défaut.
+Pour l'activer, passez enabled=True lors de l'initialisation.
 """
 import cloudscraper
 from bs4 import BeautifulSoup
@@ -10,19 +13,31 @@ from config import REQUEST_DELAY
 
 
 class IndeedScraper:
-    """Scraper pour Indeed France"""
+    """
+    Scraper pour Indeed France
+
+    ATTENTION: Indeed bloque la plupart des requêtes automatisées.
+    Ce scraper est désactivé par défaut car il génère des erreurs 403.
+    """
 
     BASE_URL = "https://fr.indeed.com/jobs"
 
-    def __init__(self):
-        # Cloudscraper gère les protections anti-bot
-        self.scraper = cloudscraper.create_scraper(
-            browser={
-                'browser': 'chrome',
-                'platform': 'linux',
-                'desktop': True
-            }
-        )
+    def __init__(self, enabled: bool = False):
+        """
+        Args:
+            enabled: Si False, le scraper retourne une liste vide (désactivé par défaut)
+        """
+        self.enabled = enabled
+        if enabled:
+            self.scraper = cloudscraper.create_scraper(
+                browser={
+                    'browser': 'chrome',
+                    'platform': 'linux',
+                    'desktop': True
+                }
+            )
+        else:
+            self.scraper = None
 
     def search(self, keywords: list[str], location: str = "France") -> list[dict]:
         """
@@ -33,22 +48,36 @@ class IndeedScraper:
             location: Localisation
 
         Returns:
-            Liste d'offres formatées
+            Liste d'offres formatées (vide si désactivé)
         """
+        if not self.enabled:
+            print("[Indeed] Scraper désactivé (anti-bot trop agressif)")
+            return []
+
         all_offers = []
         seen_ids = set()
+        consecutive_errors = 0
 
         for keyword in keywords:
+            # Arrêter après 3 erreurs consécutives
+            if consecutive_errors >= 3:
+                print("[Indeed] Trop d'erreurs, arrêt du scraping")
+                break
+
             try:
                 offers = self._search_keyword(keyword, location)
-                for offer in offers:
-                    offer_id = offer.get("id", offer.get("titre", ""))
-                    if offer_id and offer_id not in seen_ids:
-                        seen_ids.add(offer_id)
-                        all_offers.append(offer)
-                time.sleep(REQUEST_DELAY + 1)  # Délai plus long pour Indeed
+                if offers:
+                    consecutive_errors = 0
+                    for offer in offers:
+                        offer_id = offer.get("id", offer.get("titre", ""))
+                        if offer_id and offer_id not in seen_ids:
+                            seen_ids.add(offer_id)
+                            all_offers.append(offer)
+                else:
+                    consecutive_errors += 1
+                time.sleep(REQUEST_DELAY + 2)  # Délai plus long pour Indeed
             except Exception as e:
-                print(f"[Indeed] Erreur pour '{keyword}': {e}")
+                consecutive_errors += 1
                 continue
 
         return all_offers
@@ -66,7 +95,9 @@ class IndeedScraper:
             response.raise_for_status()
             return self._parse_results(response.text)
         except Exception as e:
-            print(f"[Indeed] Requête échouée: {e}")
+            # Message condensé pour éviter le spam
+            error_type = "403 Forbidden" if "403" in str(e) else str(e)[:50]
+            print(f"[Indeed] Bloqué: {error_type}")
             return []
 
     def _parse_results(self, html: str) -> list[dict]:
@@ -86,7 +117,7 @@ class IndeedScraper:
                 offer = self._parse_job_card(card)
                 if offer:
                     offers.append(offer)
-            except Exception as e:
+            except Exception:
                 continue
 
         return offers

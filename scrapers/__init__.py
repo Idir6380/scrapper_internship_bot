@@ -4,6 +4,9 @@ from .hellowork import HelloWorkScraper
 from .apec import ApecScraper
 from .francetravail import FranceTravailScraper
 from .talent import TalentScraper
+from .jobteaser import JobteaserScraper
+from .monster import MonsterScraper
+from .regionsjob import RegionsJobScraper
 
 __all__ = [
     "WTTJScraper",
@@ -12,4 +15,7 @@ __all__ = [
     "ApecScraper",
     "FranceTravailScraper",
     "TalentScraper",
+    "JobteaserScraper",
+    "MonsterScraper",
+    "RegionsJobScraper",
 ]
